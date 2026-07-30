@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark-only, matching the web listener. Compose supplies the real colours;
+         this only controls the window background before the first frame. -->
+    <style name="Theme.CloudWave" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/cw_background</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+</resources>

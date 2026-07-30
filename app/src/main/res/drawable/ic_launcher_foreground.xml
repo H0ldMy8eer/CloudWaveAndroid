@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CloudWave mark: white cloud with a violet waveform through it.
+     108x108 adaptive-icon canvas; content kept inside the 72x72 safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#FFF5F3FF"
+        android:pathData="M40,52m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+    <path
+        android:fillColor="#FFF5F3FF"
+        android:pathData="M57,46m-18,0a18,18 0,1 1,36 0a18,18 0,1 1,-36 0" />
+    <path
+        android:fillColor="#FFF5F3FF"
+        android:pathData="M72,56m-13,0a13,13 0,1 1,26 0a13,13 0,1 1,-26 0" />
+    <path
+        android:fillColor="#FFF5F3FF"
+        android:pathData="M26,52 L85,52 A9,9 0 0,1 85,70 L26,70 A9,9 0 0,1 26,52 Z" />
+
+    <path
+        android:strokeColor="#FF7C3AED"
+        android:strokeWidth="5.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M37,59 L44,45 L50,67 L57,39 L64,63 L71,51" />
+</vector>
