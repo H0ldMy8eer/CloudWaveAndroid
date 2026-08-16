@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -33,6 +34,7 @@ import com.cloudwave.android.playback.PlayerConnection
 import com.cloudwave.android.ui.screens.login.LoginScreen
 import com.cloudwave.android.ui.screens.login.LoginViewModel
 import com.cloudwave.android.ui.screens.nowplaying.NowPlayingScreen
+import com.cloudwave.android.ui.screens.queue.QueueSheet
 import com.cloudwave.android.ui.shell.CloudWaveShell
 import com.cloudwave.android.ui.theme.Motion
 import kotlinx.coroutines.launch
@@ -102,7 +104,12 @@ fun CloudWaveRoot(playerConnection: PlayerConnection) {
 
             else -> {
                 var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
+                var queueOpen by rememberSaveable { mutableStateOf(false) }
                 val playback by playerConnection.state.collectAsStateWithLifecycle()
+                val queue by playerConnection.queue.collectAsStateWithLifecycle()
+                val likedIds by container.likesRepository.likedIds
+                    .collectAsStateWithLifecycle()
+                val scope = rememberCoroutineScope()
 
                 // padding is deliberately ignored: the shell manages its own chrome
                 // insets (status bar per screen, tab bar + mini player at the bottom).
@@ -110,6 +117,9 @@ fun CloudWaveRoot(playerConnection: PlayerConnection) {
                     container = container,
                     playerConnection = playerConnection,
                     onOpenNowPlaying = { nowPlayingOpen = true },
+                    onMessage = { message ->
+                        scope.launch { snackbarHost.showSnackbar(message) }
+                    },
                 )
 
                 // Now Playing lives OUTSIDE the NavHost as a sheet overlay — shared
@@ -122,7 +132,22 @@ fun CloudWaveRoot(playerConnection: PlayerConnection) {
                     NowPlayingScreen(
                         playback = playback,
                         connection = playerConnection,
+                        liked = playback.trackId?.let { it in likedIds } == true,
+                        onToggleLike = {
+                            playback.trackId?.let(container.likesRepository::toggle)
+                        },
+                        onOpenQueue = { queueOpen = true },
                         onDismiss = { nowPlayingOpen = false },
+                    )
+                }
+
+                if (queueOpen) {
+                    QueueSheet(
+                        queue = queue,
+                        isPlaying = playback.isPlaying,
+                        onDismiss = { queueOpen = false },
+                        onJumpTo = playerConnection::jumpTo,
+                        onRemove = playerConnection::removeFromQueue,
                     )
                 }
             }

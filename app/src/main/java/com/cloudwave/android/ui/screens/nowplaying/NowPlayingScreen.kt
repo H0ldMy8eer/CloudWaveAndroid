@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -41,7 +42,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +62,7 @@ import com.cloudwave.android.playback.PlaybackUiState
 import com.cloudwave.android.playback.PlayerConnection
 import com.cloudwave.android.playback.rememberPlayerPosition
 import com.cloudwave.android.ui.components.CoverImage
+import com.cloudwave.android.ui.components.LikeButton
 import com.cloudwave.android.ui.modifier.pressScale
 import com.cloudwave.android.ui.theme.CwDimens
 import com.cloudwave.android.ui.theme.Motion
@@ -75,6 +76,9 @@ import kotlin.math.roundToInt
 fun NowPlayingScreen(
     playback: PlaybackUiState,
     connection: PlayerConnection,
+    liked: Boolean,
+    onToggleLike: () -> Unit,
+    onOpenQueue: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -83,13 +87,19 @@ fun NowPlayingScreen(
 
     BackHandler(onBack = onDismiss)
 
-    // Colour extraction re-runs per track; the backdrop animates between results.
+    // Colour extraction re-runs per track. `produceState` alone was not enough:
+    // its `initialValue` is only ever applied once, so a failed extraction left
+    // the *first* track's colours on screen forever. Driving an explicit state
+    // from a keyed LaunchedEffect guarantees every track change repaints.
     val colorSource = remember { ArtworkColorSource(context, container.imageLoader) }
-    val backdrop by produceState(
-        initialValue = colorSource.fallbackFor(playback.trackId ?: "np"),
-        playback.trackId,
-    ) {
-        value = colorSource.extract(playback.artworkUri, playback.trackId ?: "np")
+    var backdrop by remember {
+        mutableStateOf(colorSource.fallbackFor(playback.trackId ?: "np"))
+    }
+    LaunchedEffect(playback.trackId, playback.artworkUri) {
+        val seed = playback.trackId ?: "np"
+        // Show the seed-derived colours immediately, then refine from the artwork.
+        backdrop = colorSource.fallbackFor(seed)
+        backdrop = colorSource.extract(playback.artworkUri, seed)
     }
 
     // Drag-to-dismiss with rubber-banding; flicks dismiss, slow drags spring back.
@@ -199,22 +209,32 @@ fun NowPlayingScreen(
 
             Spacer(Modifier.weight(0.5f))
 
-            Text(
-                playback.title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-                maxLines = 1,
-                modifier = Modifier.fillMaxWidth().basicMarquee(),
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                playback.artist,
-                style = MaterialTheme.typography.bodyLarge,
-                color = Color.White.copy(alpha = 0.6f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        playback.title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth().basicMarquee(),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        playback.artist,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White.copy(alpha = 0.6f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                LikeButton(
+                    liked = liked,
+                    onToggle = onToggleLike,
+                    iconSize = 24.dp,
+                    touchSize = 48.dp,
+                    inactiveTint = Color.White.copy(alpha = 0.7f),
+                )
+            }
 
             Spacer(Modifier.height(20.dp))
 
@@ -257,6 +277,20 @@ fun NowPlayingScreen(
                     active = playback.repeatOne,
                     contentDescription = "Повтор",
                 ) { connection.setRepeatOne(!playback.repeatOne) }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                TransportToggle(
+                    icon = Icons.AutoMirrored.Filled.QueueMusic,
+                    active = false,
+                    contentDescription = "Очередь",
+                    onClick = onOpenQueue,
+                )
             }
 
             Spacer(Modifier.weight(0.7f))

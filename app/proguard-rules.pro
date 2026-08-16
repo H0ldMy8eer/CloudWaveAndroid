@@ -15,10 +15,16 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# Retrofit
+# Retrofit. The `<1>` back-reference is only legal after the -if that binds it;
+# without the -if line R8 rejects the rule outright.
 -keepattributes Signature, RuntimeVisibleAnnotations, AnnotationDefault
+-if interface * { @retrofit2.http.* <methods>; }
 -keep,allowobfuscation interface <1>
 -keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
+
+# Retrofit resolves suspend functions' return types through generic signatures,
+# so the DTOs they name must survive with their type parameters intact.
+-keep class com.cloudwave.android.data.remote.dto.** { *; }
 
 # OkHttp
 -dontwarn okhttp3.internal.platform.**

@@ -53,9 +53,12 @@ fun HomeScreen(
     albums: List<Album>,
     singles: List<Track>,
     loading: Boolean,
+    likedIds: Set<String>,
     currentTrackId: String?,
     isPlaying: Boolean,
     onPlayTrack: (Track, List<Track>) -> Unit,
+    onToggleLike: (Track) -> Unit,
+    onTrackMore: (Track) -> Unit,
     onOpenAlbum: (Album) -> Unit,
     contentPadding: PaddingValues,
     listState: LazyListState = rememberLazyListState(),
@@ -96,6 +99,9 @@ fun HomeScreen(
                     isCurrent = track.id == currentTrackId,
                     isPlaying = isPlaying && track.id == currentTrackId,
                     onClick = { onPlayTrack(track, singles) },
+                    onMore = { onTrackMore(track) },
+                    liked = track.id in likedIds,
+                    onToggleLike = { onToggleLike(track) },
                 )
             }
         }

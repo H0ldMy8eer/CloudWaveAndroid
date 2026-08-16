@@ -21,9 +21,12 @@ import com.cloudwave.android.ui.components.TrackRow
 fun FavoritesScreen(
     tracks: List<Track>,
     ready: Boolean,
+    likedIds: Set<String>,
     currentTrackId: String?,
     isPlaying: Boolean,
     onTrackClick: (Track) -> Unit,
+    onToggleLike: (Track) -> Unit,
+    onTrackMore: (Track) -> Unit,
     contentPadding: PaddingValues,
 ) {
     LazyColumn(
@@ -50,6 +53,9 @@ fun FavoritesScreen(
                 isCurrent = track.id == currentTrackId,
                 isPlaying = isPlaying && track.id == currentTrackId,
                 onClick = { onTrackClick(track) },
+                onMore = { onTrackMore(track) },
+                liked = track.id in likedIds,
+                onToggleLike = { onToggleLike(track) },
             )
         }
     }

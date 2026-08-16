@@ -18,6 +18,16 @@ import kotlinx.coroutines.flow.asStateFlow
  * Position is deliberately absent: a flow emitting several times a second would
  * recompose half the tree. Screens that need it poll via [rememberPlayerPosition].
  */
+/** One entry of the live player timeline, for the queue screen. */
+data class QueueItem(
+    val index: Int,
+    val trackId: String,
+    val title: String,
+    val artist: String,
+    val artworkUri: String?,
+    val isCurrent: Boolean,
+)
+
 data class PlaybackUiState(
     val trackId: String? = null,
     val title: String = "",
@@ -49,8 +59,18 @@ class PlayerConnection(private val context: Context, private val baseUrl: String
     private val _state = MutableStateFlow(PlaybackUiState.Idle)
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
+    /** The live timeline, so the queue screen can show and reorder it. */
+    private val _queue = MutableStateFlow<List<QueueItem>>(emptyList())
+    val queue: StateFlow<List<QueueItem>> = _queue.asStateFlow()
+
+    /** Tracks the UI handed us, kept so the queue screen can render covers. */
+    private val known = mutableMapOf<String, Track>()
+
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = push(player)
+        override fun onEvents(player: Player, events: Player.Events) {
+            push(player)
+            pushQueue(player)
+        }
     }
 
     fun connect() {
@@ -81,6 +101,7 @@ class PlayerConnection(private val context: Context, private val baseUrl: String
     fun play(tracks: List<Track>, startIndex: Int) {
         val c = controller ?: return
         if (tracks.isEmpty()) return
+        tracks.forEach { known[it.id] = it }
         c.setMediaItems(
             tracks.map { it.toMediaItem(baseUrl) },
             startIndex.coerceIn(0, tracks.lastIndex),
@@ -88,6 +109,49 @@ class PlayerConnection(private val context: Context, private val baseUrl: String
         )
         c.prepare()
         c.play()
+    }
+
+    /** Inserts right after the current item, iOS "Play Next". */
+    fun playNext(track: Track) {
+        val c = controller ?: return
+        known[track.id] = track
+        if (c.mediaItemCount == 0) {
+            play(listOf(track), 0)
+            return
+        }
+        c.addMediaItem(c.currentMediaItemIndex + 1, track.toMediaItem(baseUrl))
+    }
+
+    fun addToQueue(track: Track) {
+        val c = controller ?: return
+        known[track.id] = track
+        if (c.mediaItemCount == 0) {
+            play(listOf(track), 0)
+            return
+        }
+        c.addMediaItem(track.toMediaItem(baseUrl))
+    }
+
+    fun removeFromQueue(index: Int) {
+        val c = controller ?: return
+        if (index in 0 until c.mediaItemCount && index != c.currentMediaItemIndex) {
+            c.removeMediaItem(index)
+        }
+    }
+
+    fun moveInQueue(from: Int, to: Int) {
+        val c = controller ?: return
+        if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount) {
+            c.moveMediaItem(from, to)
+        }
+    }
+
+    fun jumpTo(index: Int) {
+        val c = controller ?: return
+        if (index in 0 until c.mediaItemCount) {
+            c.seekTo(index, 0L)
+            c.play()
+        }
     }
 
     /** Tapping the currently playing track toggles it, matching the web player. */
@@ -126,6 +190,26 @@ class PlayerConnection(private val context: Context, private val baseUrl: String
             stop()
             clearMediaItems()
         }
+    }
+
+    private fun pushQueue(player: Player) {
+        val items = buildList {
+            for (i in 0 until player.mediaItemCount) {
+                val item = player.getMediaItemAt(i)
+                val id = item.mediaId
+                add(
+                    QueueItem(
+                        index = i,
+                        trackId = id,
+                        title = item.mediaMetadata.title?.toString().orEmpty(),
+                        artist = item.mediaMetadata.artist?.toString().orEmpty(),
+                        artworkUri = item.mediaMetadata.artworkUri?.toString(),
+                        isCurrent = i == player.currentMediaItemIndex,
+                    ),
+                )
+            }
+        }
+        _queue.value = items
     }
 
     private fun push(player: Player) {

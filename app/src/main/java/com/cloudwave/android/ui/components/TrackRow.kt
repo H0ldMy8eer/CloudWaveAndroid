@@ -1,6 +1,6 @@
 package com.cloudwave.android.ui.components
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +40,7 @@ import com.cloudwave.android.util.formatDuration
  * Duration renders only when [showDuration] (album context) and the value exists —
  * "00:00" for an unknown duration is banned.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun TrackRow(
     track: Track,
@@ -47,6 +48,8 @@ fun TrackRow(
     isPlaying: Boolean,
     onClick: () -> Unit,
     onMore: (() -> Unit)? = null,
+    liked: Boolean = false,
+    onToggleLike: (() -> Unit)? = null,
     showDuration: Boolean = false,
     showDivider: Boolean = true,
     modifier: Modifier = Modifier,
@@ -59,7 +62,16 @@ fun TrackRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(CwDimens.trackRowHeight)
-                .clickable(interactionSource = source, indication = null) {
+                .combinedClickable(
+                    interactionSource = source,
+                    indication = null,
+                    onLongClick = onMore?.let {
+                        {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            it()
+                        }
+                    },
+                ) {
                     haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                     onClick()
                 }
@@ -109,6 +121,14 @@ fun TrackRow(
                     formatDuration(track.durationSecs),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (onToggleLike != null) {
+                LikeButton(
+                    liked = liked,
+                    onToggle = onToggleLike,
+                    iconSize = 18.dp,
+                    touchSize = 40.dp,
                 )
             }
             if (onMore != null) {

@@ -8,6 +8,8 @@ import com.cloudwave.android.data.remote.AuthInterceptor
 import com.cloudwave.android.data.remote.CloudWaveApi
 import com.cloudwave.android.data.repository.AuthRepository
 import com.cloudwave.android.data.repository.CatalogRepository
+import com.cloudwave.android.data.repository.LikesRepository
+import com.cloudwave.android.data.repository.PlaylistRepository
 import com.cloudwave.android.data.repository.TrackRepository
 import com.cloudwave.android.domain.SessionManager
 import kotlinx.coroutines.CoroutineScope
@@ -93,6 +95,19 @@ class AppContainer(private val context: Context) {
     val trackRepository by lazy { TrackRepository(api, baseUrl) }
 
     val catalogRepository by lazy { CatalogRepository(trackRepository, applicationScope) }
+
+    val likesRepository by lazy { LikesRepository(trackRepository, applicationScope) }
+
+    val playlistRepository by lazy {
+        PlaylistRepository(api, catalogRepository, baseUrl, applicationScope)
+    }
+
+    /** Wipe every user-scoped cache on sign-out so the next login starts clean. */
+    fun clearUserData() {
+        catalogRepository.clear()
+        likesRepository.clear()
+        playlistRepository.clear()
+    }
 }
 
 data class GuestCredentials(val email: String, val password: String)

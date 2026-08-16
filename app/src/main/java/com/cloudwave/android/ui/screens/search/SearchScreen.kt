@@ -36,10 +36,13 @@ fun SearchScreen(
     query: String,
     results: List<Track>,
     searching: Boolean,
+    likedIds: Set<String>,
     currentTrackId: String?,
     isPlaying: Boolean,
     onQueryChange: (String) -> Unit,
     onTrackClick: (Track) -> Unit,
+    onToggleLike: (Track) -> Unit,
+    onTrackMore: (Track) -> Unit,
     contentPadding: PaddingValues,
 ) {
     LazyColumn(
@@ -105,6 +108,9 @@ fun SearchScreen(
                 isCurrent = track.id == currentTrackId,
                 isPlaying = isPlaying && track.id == currentTrackId,
                 onClick = { onTrackClick(track) },
+                onMore = { onTrackMore(track) },
+                liked = track.id in likedIds,
+                onToggleLike = { onToggleLike(track) },
             )
         }
     }
