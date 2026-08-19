@@ -30,6 +30,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 import com.cloudwave.android.ui.theme.Motion
 import com.cloudwave.android.util.formatDurationMs
@@ -83,6 +88,24 @@ fun ScrubBar(
             Modifier
                 .fillMaxWidth()
                 .height(24.dp)
+                // Drag and tap are pointer-only, so TalkBack needs the position
+                // exposed as an adjustable range or the scrubber is unusable.
+                .semantics {
+                    contentDescription = "Позиция воспроизведения"
+                    if (durationMs > 0) {
+                        progressBarRangeInfo = ProgressBarRangeInfo(
+                            current = currentFraction() * durationMs,
+                            range = 0f..durationMs.toFloat(),
+                        )
+                        setProgress { target ->
+                            val clamped = target.coerceIn(0f, durationMs.toFloat())
+                            pendingFraction = clamped / durationMs
+                            pendingSeekUntil = System.currentTimeMillis() + 600
+                            onSeek(clamped.toLong())
+                            true
+                        }
+                    }
+                }
                 .pointerInput(durationMs) {
                     if (durationMs <= 0) return@pointerInput
                     detectHorizontalDragGestures(

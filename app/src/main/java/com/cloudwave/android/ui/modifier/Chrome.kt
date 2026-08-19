@@ -9,8 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.cloudwave.android.ui.theme.CwBackground
-import com.cloudwave.android.ui.theme.CwChrome
+import androidx.compose.material3.MaterialTheme
+import com.cloudwave.android.ui.theme.CwColors
 
 /**
  * The chrome surface for the tab bar and mini player.
@@ -19,7 +19,8 @@ import com.cloudwave.android.ui.theme.CwChrome
  * translucent anyway, and this exact look ships on every API level instead of
  * only 31+. Content "dissolves" into the chrome via [ChromeFadeStrip] above it.
  */
-fun Modifier.chromeSurface(): Modifier = background(CwChrome)
+@Composable
+fun Modifier.chromeSurface(): Modifier = background(CwColors.chrome)
 
 /**
  * A short vertical gradient placed directly above bottom chrome so scrolling
@@ -33,7 +34,10 @@ fun ChromeFadeStrip(modifier: Modifier = Modifier) {
             .height(14.dp)
             .background(
                 Brush.verticalGradient(
-                    listOf(Color.Transparent, CwBackground.copy(alpha = 0.9f)),
+                    listOf(
+                        Color.Transparent,
+                        MaterialTheme.colorScheme.background.copy(alpha = 0.9f),
+                    ),
                 ),
             ),
     )

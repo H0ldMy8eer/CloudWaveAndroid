@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -15,8 +16,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.RectangleShape
-import com.cloudwave.android.ui.theme.CwSurface
-import com.cloudwave.android.ui.theme.CwSurfaceVariant
 
 /**
  * Skeleton shimmer. The sweep phase is read inside the draw block, so the
@@ -33,13 +32,18 @@ fun Modifier.shimmer(shape: Shape = RectangleShape): Modifier = composed {
         ),
         label = "shimmerX",
     )
+    // Read here, not in the draw block: that one is not a composable scope.
+    val base = MaterialTheme.colorScheme.surface
+    val highlight = MaterialTheme.colorScheme.surfaceVariant
+
     clip(shape).drawWithCache {
         val w = size.width
+        val sweep = listOf(base, highlight, base)
         onDrawBehind {
             val start = -w + 2f * w * x
             drawRect(
                 Brush.linearGradient(
-                    listOf(CwSurface, CwSurfaceVariant, CwSurface),
+                    sweep,
                     start = Offset(start, 0f),
                     end = Offset(start + w * 0.9f, size.height),
                 ),

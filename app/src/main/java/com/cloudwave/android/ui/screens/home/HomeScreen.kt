@@ -37,11 +37,29 @@ import androidx.compose.ui.unit.dp
 import com.cloudwave.android.domain.model.Album
 import com.cloudwave.android.domain.model.Track
 import com.cloudwave.android.ui.components.CoverImage
+import com.cloudwave.android.ui.components.GenreChips
+import com.cloudwave.android.ui.components.ProfileAvatarButton
 import com.cloudwave.android.ui.components.TrackRow
 import com.cloudwave.android.ui.modifier.pressScale
 import com.cloudwave.android.ui.shell.LargeTitleItem
 import com.cloudwave.android.ui.theme.CwDimens
 import com.cloudwave.android.util.shimmer
+import java.time.LocalTime
+
+/**
+ * Time-of-day greeting, falling back to the plain tab name until the profile has
+ * loaded — "Доброе утро, null" is worse than no greeting at all.
+ */
+private fun greeting(username: String?): String {
+    if (username.isNullOrBlank()) return "Слушать"
+    val part = when (LocalTime.now().hour) {
+        in 5..11 -> "Доброе утро"
+        in 12..17 -> "Добрый день"
+        in 18..22 -> "Добрый вечер"
+        else -> "Доброй ночи"
+    }
+    return "$part, $username"
+}
 
 /**
  * The "Слушать" tab: Apple Music's Listen Now idiom — eyebrowed section headers,
@@ -60,6 +78,11 @@ fun HomeScreen(
     onToggleLike: (Track) -> Unit,
     onTrackMore: (Track) -> Unit,
     onOpenAlbum: (Album) -> Unit,
+    genres: List<String>,
+    onOpenGenre: (String) -> Unit,
+    username: String?,
+    avatarUrl: String?,
+    onOpenProfile: () -> Unit,
     contentPadding: PaddingValues,
     listState: LazyListState = rememberLazyListState(),
 ) {
@@ -68,7 +91,18 @@ fun HomeScreen(
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding,
     ) {
-        item(key = "title") { LargeTitleItem("Слушать") }
+        item(key = "title") {
+            LargeTitleItem(
+                title = greeting(username),
+                trailing = {
+                    ProfileAvatarButton(
+                        url = avatarUrl,
+                        username = username.orEmpty(),
+                        onClick = onOpenProfile,
+                    )
+                },
+            )
+        }
 
         if (loading && albums.isEmpty() && recent.isEmpty()) {
             item(key = "skeleton") { HomeSkeleton() }
@@ -87,8 +121,16 @@ fun HomeScreen(
         }
 
         if (albums.isNotEmpty()) {
-            item(key = "albums-h") { SectionHeader("ИЗ ВАШЕЙ МЕДИАТЕКИ", "Альбомы") }
+            // Без надстрочника: карусель собирается из всего каталога, а не из
+            // того, что пользователь отметил сердечком, — «из вашей медиатеки»
+            // обещало бы личную подборку.
+            item(key = "albums-h") { SectionHeader(null, "Альбомы") }
             item(key = "albums") { AlbumCarousel(albums, onOpenAlbum) }
+        }
+
+        if (genres.isNotEmpty()) {
+            item(key = "genres-h") { SectionHeader("ЖАНРЫ", "Полистать") }
+            item(key = "genres") { GenreChips(genres, onOpenGenre) }
         }
 
         if (singles.isNotEmpty()) {

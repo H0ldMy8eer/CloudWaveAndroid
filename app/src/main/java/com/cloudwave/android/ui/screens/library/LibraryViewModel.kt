@@ -20,9 +20,15 @@ data class LibraryUiState(
     val error: String? = null,
 )
 
+/**
+ * Backs both the whole-library tab and a single genre — the only difference is a
+ * query parameter, and filtering server-side keeps paging correct even before the
+ * in-memory catalog has finished syncing.
+ */
 class LibraryViewModel(
     private val trackRepository: TrackRepository,
     private val playerConnection: PlayerConnection,
+    private val genre: String? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LibraryUiState())
@@ -38,7 +44,7 @@ class LibraryViewModel(
         nextPage = 0
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
-            when (val result = trackRepository.loadPage(0)) {
+            when (val result = trackRepository.loadPage(0, genre = genre)) {
                 is ApiResult.Success -> {
                     nextPage = 1
                     _state.update {
@@ -62,7 +68,7 @@ class LibraryViewModel(
         if (snapshot.loadingMore || snapshot.loading || !snapshot.hasMore) return
         _state.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
-            when (val result = trackRepository.loadPage(nextPage)) {
+            when (val result = trackRepository.loadPage(nextPage, genre = genre)) {
                 is ApiResult.Success -> {
                     nextPage += 1
                     _state.update {

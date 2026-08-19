@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.cloudwave.android.ui.theme.CwHairline
+import com.cloudwave.android.ui.theme.CwColors
 
 /**
  * iOS-style separator: hairline-thin, inset so it starts at the artwork's trailing
@@ -25,6 +25,6 @@ fun HairlineDivider(
             .padding(start = startInset)
             .height(Dp.Hairline),
         thickness = Dp.Hairline,
-        color = CwHairline,
+        color = CwColors.hairline,
     )
 }

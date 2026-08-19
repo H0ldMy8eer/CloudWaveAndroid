@@ -28,4 +28,15 @@ object StreamCache {
             StandaloneDatabaseProvider(context),
         ).also { instance = it }
     }
+
+    fun sizeBytes(context: Context): Long = get(context).cacheSpace
+
+    /**
+     * Evicts every cached resource. Deleting the directory outright is not an option
+     * while the cache instance is live — the index would still claim the bytes exist.
+     */
+    fun clear(context: Context) {
+        val cache = get(context)
+        cache.keys.toList().forEach(cache::removeResource)
+    }
 }

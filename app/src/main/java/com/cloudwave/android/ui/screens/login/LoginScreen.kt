@@ -58,8 +58,7 @@ import androidx.compose.ui.unit.dp
 import com.cloudwave.android.R
 import com.cloudwave.android.ui.modifier.pressScale
 import com.cloudwave.android.ui.theme.CwDimens
-import com.cloudwave.android.ui.theme.CwError
-import com.cloudwave.android.ui.theme.CwFieldFill
+import com.cloudwave.android.ui.theme.CwColors
 import com.cloudwave.android.ui.theme.Motion
 import kotlinx.coroutines.delay
 
@@ -182,14 +181,14 @@ fun LoginScreen(
                     .padding(top = 12.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(CwError.copy(alpha = 0.14f))
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     state.error.orEmpty(),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = CwError,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
         }
@@ -273,7 +272,7 @@ private fun CwTextField(
         Row(
             Modifier
                 .clip(RoundedCornerShape(CwDimens.radiusField))
-                .background(CwFieldFill)
+                .background(CwColors.fieldFill)
                 .padding(horizontal = 14.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -326,16 +325,18 @@ private fun CapsuleButton(
             CircularProgressIndicator(
                 Modifier.size(20.dp),
                 strokeWidth = 2.dp,
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onPrimary,
             )
         } else {
             Text(
                 label,
                 style = MaterialTheme.typography.titleMedium,
+                // The disabled fill is a 30% accent wash, so onPrimary — picked for
+                // the solid colour — is the wrong contrast there.
                 color = when {
                     tinted -> accent
-                    enabled -> Color.Black
-                    else -> Color.Black.copy(alpha = 0.5f)
+                    enabled -> MaterialTheme.colorScheme.onPrimary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
         }

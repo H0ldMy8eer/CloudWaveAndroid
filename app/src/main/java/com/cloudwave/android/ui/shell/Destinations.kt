@@ -24,6 +24,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class PlaylistRoute(val playlistId: String)
 
+@Serializable object ProfileRoute
+
+@Serializable data class GenreRoute(val genre: String)
+
+@Serializable object HistoryRoute
+
 enum class Tab(
     val route: Any,
     val label: String,

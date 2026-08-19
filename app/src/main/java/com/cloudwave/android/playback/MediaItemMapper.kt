@@ -24,6 +24,9 @@ fun Track.toMediaItem(baseUrl: String): MediaItem {
                 .setIsBrowsable(false)
                 .setIsPlayable(true)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+                // Browse rows in Auto show a duration before the stream is opened,
+                // so it has to come from the catalog rather than from the player.
+                .setDurationMs(durationSecs?.let { it * 1000L })
                 // /api/covers is unauthenticated, so the notification's bitmap loader
                 // can fetch this without any token plumbing.
                 .setArtworkUri((coverUrl ?: "$root/api/covers/$id").toUri())

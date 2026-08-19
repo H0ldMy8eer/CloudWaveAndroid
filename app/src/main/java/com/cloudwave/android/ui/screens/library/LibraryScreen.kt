@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.cloudwave.android.domain.model.Track
+import com.cloudwave.android.ui.components.EmptyState
+import com.cloudwave.android.ui.components.ErrorState
 import com.cloudwave.android.ui.components.TrackRow
 
 @Composable
@@ -34,6 +36,8 @@ fun LibraryScreen(
     onTrackMore: (Track) -> Unit,
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetry: (() -> Unit)? = null,
+    emptyMessage: String = "Пока нет музыки",
     contentPadding: PaddingValues = PaddingValues(0.dp),
     listState: LazyListState = rememberLazyListState(),
     header: (@Composable () -> Unit)? = null,
@@ -43,20 +47,10 @@ fun LibraryScreen(
             CircularProgressIndicator()
         }
 
-        state.error != null && state.tracks.isEmpty() -> Box(
-            modifier.fillMaxSize(),
-            Alignment.Center,
-        ) {
-            Text(state.error, color = MaterialTheme.colorScheme.error)
-        }
+        state.error != null && state.tracks.isEmpty() ->
+            ErrorState(state.error, onRetry, modifier)
 
-        state.tracks.isEmpty() -> Box(modifier.fillMaxSize(), Alignment.Center) {
-            Text(
-                "Пока нет музыки",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        state.tracks.isEmpty() -> EmptyState(emptyMessage, modifier)
 
         else -> TrackList(
             state = state,

@@ -3,13 +3,18 @@ package com.cloudwave.android.playback
 import android.content.ComponentName
 import android.content.Context
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.cloudwave.android.domain.model.Track
 import com.google.common.util.concurrent.MoreExecutors
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
@@ -28,6 +33,33 @@ data class QueueItem(
     val isCurrent: Boolean,
 )
 
+/** Off / all / one, cycled in that order — the same three states as the iOS player. */
+enum class RepeatMode {
+    Off,
+    All,
+    One,
+    ;
+
+    fun next(): RepeatMode = entries[(ordinal + 1) % entries.size]
+
+    fun toPlayer(): Int = when (this) {
+        Off -> Player.REPEAT_MODE_OFF
+        All -> Player.REPEAT_MODE_ALL
+        One -> Player.REPEAT_MODE_ONE
+    }
+
+    companion object {
+        fun fromPlayer(mode: Int): RepeatMode = when (mode) {
+            Player.REPEAT_MODE_ONE -> One
+            Player.REPEAT_MODE_ALL -> All
+            else -> Off
+        }
+    }
+}
+
+/** A stream that stopped for a reason worth telling the user about. */
+data class PlaybackError(val message: String)
+
 data class PlaybackUiState(
     val trackId: String? = null,
     val title: String = "",
@@ -37,7 +69,7 @@ data class PlaybackUiState(
     val isBuffering: Boolean = false,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
-    val repeatOne: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.All,
     val hasQueue: Boolean = false,
 ) {
     companion object {
@@ -66,10 +98,37 @@ class PlayerConnection(private val context: Context, private val baseUrl: String
     /** Tracks the UI handed us, kept so the queue screen can render covers. */
     private val known = mutableMapOf<String, Track>()
 
+    /**
+     * Stream failures worth a snackbar. 401s are deliberately absent: `AuthInterceptor`
+     * already tears the session down, and a second message on top of "сессия истекла"
+     * would just be noise.
+     */
+    private val _errors = MutableSharedFlow<PlaybackError>(extraBufferCapacity = 1)
+    val errors: SharedFlow<PlaybackError> = _errors.asSharedFlow()
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             push(player)
             pushQueue(player)
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val http = generateSequence(error.cause) { it.cause }
+                .filterIsInstance<InvalidResponseCodeException>()
+                .firstOrNull()
+            if (http?.responseCode == 401 || http?.responseCode == 403) return
+            _errors.tryEmit(
+                PlaybackError(
+                    when {
+                        http != null -> "Не удалось загрузить трек (${http.responseCode})"
+                        error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
+                            error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                            "Нет соединения — воспроизведение остановлено"
+
+                        else -> "Ошибка воспроизведения"
+                    },
+                ),
+            )
         }
     }
 
@@ -177,13 +236,25 @@ class PlayerConnection(private val context: Context, private val baseUrl: String
         controller?.shuffleModeEnabled = enabled
     }
 
-    fun setRepeatOne(enabled: Boolean) {
-        // REPEAT_MODE_OFF is never used: the web player wraps forever at the end.
-        controller?.repeatMode =
-            if (enabled) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
+    fun cycleRepeat() {
+        val c = controller ?: return
+        c.repeatMode = RepeatMode.fromPlayer(c.repeatMode).next().toPlayer()
+    }
+
+    /** Re-arms the current item after a network failure, from wherever it stopped. */
+    fun retry() {
+        controller?.run {
+            prepare()
+            play()
+        }
     }
 
     fun currentPositionMs(): Long = controller?.currentPosition ?: 0L
+
+    /** Empties the timeline without ending the session, unlike [stop]. */
+    fun clearQueue() {
+        controller?.clearMediaItems()
+    }
 
     fun stop() {
         controller?.run {
@@ -223,7 +294,7 @@ class PlayerConnection(private val context: Context, private val baseUrl: String
             isBuffering = player.playbackState == Player.STATE_BUFFERING,
             durationMs = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L,
             shuffleEnabled = player.shuffleModeEnabled,
-            repeatOne = player.repeatMode == Player.REPEAT_MODE_ONE,
+            repeatMode = RepeatMode.fromPlayer(player.repeatMode),
             hasQueue = player.mediaItemCount > 0,
         )
     }

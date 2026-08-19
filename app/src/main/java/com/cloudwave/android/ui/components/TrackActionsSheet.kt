@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -35,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import com.cloudwave.android.domain.model.Track
 import com.cloudwave.android.ui.modifier.pressScale
 import com.cloudwave.android.ui.theme.CwDimens
-import com.cloudwave.android.ui.theme.CwSurface
 
 /**
  * Long-press / ⋯ menu for a track. On the web this menu was unreachable on
@@ -47,19 +48,21 @@ fun TrackActionsSheet(
     track: Track,
     liked: Boolean,
     onDismiss: () -> Unit,
+    onPlay: () -> Unit,
     onToggleLike: () -> Unit,
     onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onOpenAlbum: (() -> Unit)?,
     onOpenArtist: () -> Unit,
+    onRemoveFromPlaylist: (() -> Unit)?,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CwSurface,
+        containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = null,
     ) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
@@ -97,13 +100,16 @@ fun TrackActionsSheet(
             }
             HairlineDivider(startInset = CwDimens.screenMargin)
 
+            SheetAction(Icons.Filled.PlayArrow, "Воспроизвести") {
+                onPlay(); onDismiss()
+            }
             SheetAction(
                 icon = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                 label = if (liked) "Убрать из избранного" else "В избранное",
                 tinted = liked,
                 onClick = { onToggleLike(); onDismiss() },
             )
-            SheetAction(Icons.Filled.PlaylistPlay, "Играть следующим") {
+            SheetAction(Icons.AutoMirrored.Filled.PlaylistPlay, "Играть следующим") {
                 onPlayNext(); onDismiss()
             }
             SheetAction(Icons.AutoMirrored.Filled.QueueMusic, "В конец очереди") {
@@ -120,6 +126,13 @@ fun TrackActionsSheet(
             SheetAction(Icons.Filled.Person, "Перейти к исполнителю") {
                 onOpenArtist(); onDismiss()
             }
+            if (onRemoveFromPlaylist != null) {
+                SheetAction(
+                    icon = Icons.Filled.RemoveCircleOutline,
+                    label = "Удалить из плейлиста",
+                    destructive = true,
+                ) { onRemoveFromPlaylist(); onDismiss() }
+            }
         }
     }
 }
@@ -129,13 +142,14 @@ private fun SheetAction(
     icon: ImageVector,
     label: String,
     tinted: Boolean = false,
+    destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
-    val tint = if (tinted) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onBackground
+    val tint = when {
+        destructive -> MaterialTheme.colorScheme.error
+        tinted -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onBackground
     }
     Row(
         Modifier

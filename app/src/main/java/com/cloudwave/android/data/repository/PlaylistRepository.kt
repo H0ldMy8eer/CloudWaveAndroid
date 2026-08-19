@@ -24,6 +24,14 @@ class PlaylistRepository(
     private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
     val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
+    /**
+     * Bumped whenever a playlist's contents change. An open detail screen watches it
+     * and refetches — the track sheet that does the mutating lives at the shell root,
+     * far from whichever screen is showing the list.
+     */
+    private val _revision = MutableStateFlow(0)
+    val revision: StateFlow<Int> = _revision.asStateFlow()
+
     fun refresh() {
         scope.launch { load() }
     }
@@ -34,8 +42,20 @@ class PlaylistRepository(
             .map { list -> list.map { Playlist(it.id, it.name, it.icon, it.description) } }
             .also { if (it is ApiResult.Success) _playlists.value = it.data }
 
-    suspend fun create(name: String): ApiResult<Playlist> =
-        apiCall { api.createPlaylist(CreatePlaylistRequest(name = name.trim())) }
+    suspend fun create(
+        name: String,
+        icon: String = "music",
+        description: String = "",
+    ): ApiResult<Playlist> =
+        apiCall {
+            api.createPlaylist(
+                CreatePlaylistRequest(
+                    name = name.trim(),
+                    icon = icon,
+                    description = description.trim().ifBlank { null },
+                ),
+            )
+        }
             .map { Playlist(it.id, it.name, it.icon, it.description) }
             .also { if (it is ApiResult.Success) refresh() }
 
@@ -54,10 +74,12 @@ class PlaylistRepository(
 
     suspend fun addTrack(playlistId: String, trackId: String): ApiResult<Unit> =
         apiCall { api.addTrackToPlaylist(playlistId, AddTrackRequest(trackId)) }
+            .also { if (it is ApiResult.Success) _revision.value++ }
 
     /** The endpoint the web client never calls — we do. */
     suspend fun removeTrack(playlistId: String, trackId: String): ApiResult<Unit> =
         apiCall { api.removeTrackFromPlaylist(playlistId, trackId) }
+            .also { if (it is ApiResult.Success) _revision.value++ }
 
     fun clear() {
         _playlists.value = emptyList()

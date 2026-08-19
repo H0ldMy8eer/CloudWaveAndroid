@@ -1,5 +1,6 @@
 package com.cloudwave.android.ui.screens.nowplaying
 
+import android.animation.ValueAnimator
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -14,10 +15,16 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import com.cloudwave.android.ui.theme.CwBackground
 import kotlinx.coroutines.android.awaitFrame
 import kotlin.math.cos
 import kotlin.math.sin
+
+/**
+ * Now Playing stays dark in both themes: the blobs are saturated artwork colours and
+ * the controls above them are light, so a light base would wash out the first and
+ * strand the second.
+ */
+private val BackdropBase = Color(0xFF0D0D0F)
 
 /**
  * The Now Playing background: three radial blobs in the artwork's colours,
@@ -33,8 +40,13 @@ fun ArtworkBackdrop(colors: BackdropColors, modifier: Modifier = Modifier) {
     val secondary by animateColorAsState(colors.secondary, tween(700), label = "bgSecondary")
     val glow by animateColorAsState(colors.glow, tween(700), label = "bgGlow")
 
+    // Android's analogue of Reduce Motion is animator-duration-scale = 0. Honouring
+    // it matters more here than elsewhere: this is a 30s loop that never stops.
+    val animate = remember { ValueAnimator.areAnimatorsEnabled() }
+
     val phase = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(animate) {
+        if (!animate) return@LaunchedEffect
         val periodMs = 30_000f
         val start = System.nanoTime()
         while (true) {
@@ -47,7 +59,7 @@ fun ArtworkBackdrop(colors: BackdropColors, modifier: Modifier = Modifier) {
     androidx.compose.foundation.layout.Box(
         modifier
             .fillMaxSize()
-            .background(CwBackground)
+            .background(BackdropBase)
             .drawBehind {
                 val t = phase.floatValue * 2f * Math.PI.toFloat()
                 val w = size.width
@@ -86,8 +98,8 @@ fun ArtworkBackdrop(colors: BackdropColors, modifier: Modifier = Modifier) {
                 drawRect(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.55f to CwBackground.copy(alpha = 0.25f),
-                        1f to CwBackground.copy(alpha = 0.82f),
+                        0.55f to BackdropBase.copy(alpha = 0.25f),
+                        1f to BackdropBase.copy(alpha = 0.82f),
                     ),
                 )
             },

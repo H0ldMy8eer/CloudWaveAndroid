@@ -52,6 +52,8 @@ fun TrackRow(
     onToggleLike: (() -> Unit)? = null,
     showDuration: Boolean = false,
     showDivider: Boolean = true,
+    /** Set inside an album, where the position matters more than repeating one cover. */
+    trackNumber: Int? = null,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -79,13 +81,30 @@ fun TrackRow(
                 .padding(start = CwDimens.screenMargin),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CoverImage(
-                url = track.coverUrl,
-                seed = track.id,
-                modifier = Modifier
-                    .size(CwDimens.trackArt)
-                    .clip(RoundedCornerShape(CwDimens.radiusArtSmall)),
-            )
+            if (trackNumber != null) {
+                Box(
+                    Modifier.size(CwDimens.trackArt),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        trackNumber.toString(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isCurrent) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            } else {
+                CoverImage(
+                    url = track.coverUrl,
+                    seed = track.id,
+                    modifier = Modifier
+                        .size(CwDimens.trackArt)
+                        .clip(RoundedCornerShape(CwDimens.radiusArtSmall)),
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(

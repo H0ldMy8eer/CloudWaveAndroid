@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +30,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cloudwave.android.domain.model.Playlist
+import com.cloudwave.android.ui.components.EmptyState
 import com.cloudwave.android.ui.components.HairlineDivider
+import com.cloudwave.android.ui.components.PlaylistArtwork
 import com.cloudwave.android.ui.modifier.pressScale
 import com.cloudwave.android.ui.shell.LargeTitleItem
 import com.cloudwave.android.ui.theme.CwDimens
@@ -42,6 +43,8 @@ fun PlaylistsScreen(
     onOpen: (Playlist) -> Unit,
     onCreate: () -> Unit,
     contentPadding: PaddingValues,
+    /** Covers of the playlist's first few tracks, for the mosaic. */
+    coversFor: (Playlist) -> List<String?> = { emptyList() },
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -86,24 +89,27 @@ fun PlaylistsScreen(
 
         if (playlists.isEmpty()) {
             item(key = "empty") {
-                Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) {
-                    Text(
-                        "Пока нет плейлистов",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                EmptyState(
+                    message = "Пока нет плейлистов",
+                    modifier = Modifier.height(220.dp),
+                    actionLabel = "Создать",
+                    onAction = onCreate,
+                )
             }
         }
 
         items(playlists, key = { it.id }) { playlist ->
-            PlaylistRow(playlist) { onOpen(playlist) }
+            PlaylistRow(playlist, coversFor(playlist)) { onOpen(playlist) }
         }
     }
 }
 
 @Composable
-private fun PlaylistRow(playlist: Playlist, onClick: () -> Unit) {
+private fun PlaylistRow(
+    playlist: Playlist,
+    coverUrls: List<String?>,
+    onClick: () -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     Box {
         Row(
@@ -115,20 +121,12 @@ private fun PlaylistRow(playlist: Playlist, onClick: () -> Unit) {
                 .padding(horizontal = CwDimens.screenMargin),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(CwDimens.radiusArtSmall))
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.QueueMusic,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
+            PlaylistArtwork(
+                playlist = playlist,
+                coverUrls = coverUrls,
+                size = CwDimens.trackArt,
+                modifier = Modifier.clip(RoundedCornerShape(CwDimens.radiusArtSmall)),
+            )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(

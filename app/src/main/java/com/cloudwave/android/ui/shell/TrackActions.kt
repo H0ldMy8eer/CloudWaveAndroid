@@ -27,8 +27,21 @@ class TrackActionsState {
     var pickingPlaylist by mutableStateOf<Track?>(null)
     var creatingPlaylistFor by mutableStateOf<Track?>(null)
 
-    fun show(track: Track) {
+    /**
+     * Set when the sheet was raised from inside a playlist, which is the only place
+     * "remove from playlist" means anything.
+     */
+    var playlistContext by mutableStateOf<String?>(null)
+        private set
+
+    /** The list the track was tapped in, so "Воспроизвести" queues its neighbours. */
+    var context by mutableStateOf<List<Track>>(emptyList())
+        private set
+
+    fun show(track: Track, context: List<Track> = emptyList(), playlistId: String? = null) {
         target = track
+        this.context = context
+        playlistContext = playlistId
     }
 }
 
@@ -50,10 +63,15 @@ fun TrackActionsHost(
     val playlists by container.playlistRepository.playlists.collectAsState()
 
     state.target?.let { track ->
+        val playlistId = state.playlistContext
         TrackActionsSheet(
             track = track,
             liked = track.id in likedIds,
             onDismiss = { state.target = null },
+            onPlay = {
+                val queue = state.context.ifEmpty { listOf(track) }
+                playerConnection.play(queue, queue.indexOfFirst { it.id == track.id })
+            },
             onToggleLike = { container.likesRepository.toggle(track.id) },
             onPlayNext = {
                 playerConnection.playNext(track)
@@ -74,6 +92,20 @@ fun TrackActionsHost(
                 null
             },
             onOpenArtist = { onOpenArtist(track) },
+            onRemoveFromPlaylist = playlistId?.let {
+                {
+                    scope.launch {
+                        val removed = container.playlistRepository.removeTrack(it, track.id)
+                        onMessage(
+                            if (removed is com.cloudwave.android.core.ApiResult.Success) {
+                                "Удалено из плейлиста"
+                            } else {
+                                "Не удалось удалить"
+                            },
+                        )
+                    }
+                }
+            },
         )
     }
 
@@ -98,10 +130,10 @@ fun TrackActionsHost(
     state.creatingPlaylistFor?.let { track ->
         CreatePlaylistDialog(
             onDismiss = { state.creatingPlaylistFor = null },
-            onCreate = { name ->
+            onCreate = { name, icon, description ->
                 state.creatingPlaylistFor = null
                 scope.launch {
-                    val created = container.playlistRepository.create(name)
+                    val created = container.playlistRepository.create(name, icon, description)
                     if (created is com.cloudwave.android.core.ApiResult.Success) {
                         container.playlistRepository.addTrack(created.data.id, track.id)
                         onMessage("Плейлист «${created.data.name}» создан")

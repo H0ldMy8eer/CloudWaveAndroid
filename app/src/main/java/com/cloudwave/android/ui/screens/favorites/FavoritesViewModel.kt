@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 /**
  * Liked ids ∩ catalog — so favorites show liked tracks from anywhere in the
@@ -29,5 +30,10 @@ class FavoritesViewModel(
     init {
         catalog.ensureSynced()
         likes.ensureLoaded()
+    }
+
+    /** Pull-to-refresh: likes can change from the web client or another device. */
+    fun refresh() {
+        viewModelScope.launch { likes.refresh() }
     }
 }

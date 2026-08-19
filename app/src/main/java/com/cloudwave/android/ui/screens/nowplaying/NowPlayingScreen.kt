@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
@@ -33,6 +34,9 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,8 +62,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.cloudwave.android.appContainer
+import com.cloudwave.android.domain.model.Track
 import com.cloudwave.android.playback.PlaybackUiState
 import com.cloudwave.android.playback.PlayerConnection
+import com.cloudwave.android.playback.RepeatMode
 import com.cloudwave.android.playback.rememberPlayerPosition
 import com.cloudwave.android.ui.components.CoverImage
 import com.cloudwave.android.ui.components.LikeButton
@@ -79,11 +85,16 @@ fun NowPlayingScreen(
     liked: Boolean,
     onToggleLike: () -> Unit,
     onOpenQueue: () -> Unit,
+    onAddToPlaylist: (Track) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val container = context.appContainer
     val haptics = LocalHapticFeedback.current
+
+    // The overflow actions need a full Track, which the playback state does not
+    // carry — only the catalog has album, genre and duration.
+    val currentTrack = playback.trackId?.let(container.catalogRepository::byId)
 
     BackHandler(onBack = onDismiss)
 
@@ -273,24 +284,86 @@ fun NowPlayingScreen(
                 }
 
                 TransportToggle(
-                    icon = if (playback.repeatOne) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                    active = playback.repeatOne,
-                    contentDescription = "Повтор",
-                ) { connection.setRepeatOne(!playback.repeatOne) }
+                    icon = when (playback.repeatMode) {
+                        RepeatMode.One -> Icons.Filled.RepeatOne
+                        else -> Icons.Filled.Repeat
+                    },
+                    active = playback.repeatMode != RepeatMode.Off,
+                    contentDescription = when (playback.repeatMode) {
+                        RepeatMode.Off -> "Повтор выключен"
+                        RepeatMode.All -> "Повтор очереди"
+                        RepeatMode.One -> "Повтор трека"
+                    },
+                    onClick = connection::cycleRepeat,
+                )
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
+
+            VolumeRow()
+
+            Spacer(Modifier.height(6.dp))
 
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                val outputIntent = remember(context) { outputSwitcherIntent(context) }
+                if (outputIntent != null) {
+                    TransportToggle(
+                        icon = Icons.Filled.Speaker,
+                        active = false,
+                        contentDescription = "Устройство вывода",
+                        onClick = { context.startActivity(outputIntent) },
+                    )
+                }
+
                 TransportToggle(
                     icon = Icons.AutoMirrored.Filled.QueueMusic,
                     active = false,
                     contentDescription = "Очередь",
                     onClick = onOpenQueue,
                 )
+
+                Box {
+                    var menuOpen by remember { mutableStateOf(false) }
+                    TransportToggle(
+                        icon = Icons.Filled.MoreHoriz,
+                        active = false,
+                        contentDescription = "Ещё",
+                        onClick = { menuOpen = true },
+                    )
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Играть следующим") },
+                            enabled = currentTrack != null,
+                            onClick = {
+                                menuOpen = false
+                                currentTrack?.let(connection::playNext)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("В конец очереди") },
+                            enabled = currentTrack != null,
+                            onClick = {
+                                menuOpen = false
+                                currentTrack?.let(connection::addToQueue)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Добавить в плейлист") },
+                            enabled = currentTrack != null,
+                            onClick = {
+                                menuOpen = false
+                                currentTrack?.let(onAddToPlaylist)
+                            },
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.weight(0.7f))

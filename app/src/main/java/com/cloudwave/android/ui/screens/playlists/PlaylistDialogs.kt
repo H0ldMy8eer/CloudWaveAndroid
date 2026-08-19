@@ -3,19 +3,21 @@ package com.cloudwave.android.ui.screens.playlists
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Add
@@ -34,58 +36,41 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.cloudwave.android.domain.model.PLAYLIST_ICONS
 import com.cloudwave.android.domain.model.Playlist
+import com.cloudwave.android.ui.components.CwTextField
 import com.cloudwave.android.ui.theme.CwDimens
-import com.cloudwave.android.ui.theme.CwFieldFill
-import com.cloudwave.android.ui.theme.CwSurface
 
 @Composable
 fun CreatePlaylistDialog(
     onDismiss: () -> Unit,
-    onCreate: (String) -> Unit,
+    onCreate: (name: String, icon: String, description: String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var icon by remember { mutableStateOf(PLAYLIST_ICONS.first()) }
     val accent = MaterialTheme.colorScheme.primary
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = CwSurface,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = {
             Text("Новый плейлист", style = MaterialTheme.typography.titleLarge)
         },
         text = {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(CwDimens.radiusField))
-                    .background(CwFieldFill)
-                    .padding(horizontal = 14.dp, vertical = 13.dp),
-            ) {
-                if (name.isEmpty()) {
-                    Text(
-                        "Название",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                BasicTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onBackground,
-                    ),
-                    cursorBrush = SolidColor(accent),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            Column {
+                CwTextField(name, { name = it }, "Название")
+                Spacer(Modifier.height(10.dp))
+                CwTextField(description, { description = it }, "Описание (необязательно)")
+                Spacer(Modifier.height(14.dp))
+                IconPicker(selected = icon, onSelect = { icon = it })
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onCreate(name) },
+                onClick = { onCreate(name, icon, description) },
                 enabled = name.isNotBlank(),
             ) {
                 Text("Создать", color = if (name.isNotBlank()) accent else accent.copy(0.4f))
@@ -97,6 +82,45 @@ fun CreatePlaylistDialog(
             }
         },
     )
+}
+
+/** The same ten icons the web client offers, so a playlist looks alike on both. */
+@Composable
+private fun IconPicker(selected: String, onSelect: (String) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(PLAYLIST_ICONS, key = { it }) { name ->
+            val isSelected = name == selected
+            val probe = Playlist(id = "", name = "", icon = name, description = "")
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { onSelect(name) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    probe.iconVector,
+                    contentDescription = name,
+                    tint = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
 }
 
 /** Picks a destination playlist for a track, with an inline "create new" row. */
@@ -113,7 +137,7 @@ fun AddToPlaylistSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CwSurface,
+        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             Text(

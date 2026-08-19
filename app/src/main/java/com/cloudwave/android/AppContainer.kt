@@ -3,15 +3,18 @@ package com.cloudwave.android
 import android.content.Context
 import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import com.cloudwave.android.data.local.SettingsStore
 import com.cloudwave.android.data.local.TokenStore
 import com.cloudwave.android.data.remote.AuthInterceptor
 import com.cloudwave.android.data.remote.CloudWaveApi
+import com.cloudwave.android.data.repository.AccountRepository
 import com.cloudwave.android.data.repository.AuthRepository
 import com.cloudwave.android.data.repository.CatalogRepository
 import com.cloudwave.android.data.repository.LikesRepository
 import com.cloudwave.android.data.repository.PlaylistRepository
 import com.cloudwave.android.data.repository.TrackRepository
 import com.cloudwave.android.domain.SessionManager
+import com.cloudwave.android.playback.PlaybackStateStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,6 +51,8 @@ class AppContainer(private val context: Context) {
     val sessionManager = SessionManager()
 
     val tokenStore by lazy { TokenStore(context, applicationScope) }
+
+    val settingsStore by lazy { SettingsStore(context, applicationScope) }
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -89,8 +94,10 @@ class AppContainer(private val context: Context) {
     }
 
     val authRepository by lazy {
-        AuthRepository(api, tokenStore, sessionManager, baseUrl, guestCredentials)
+        AuthRepository(api, tokenStore, settingsStore, sessionManager, baseUrl, guestCredentials)
     }
+
+    val accountRepository by lazy { AccountRepository(api, tokenStore, baseUrl) }
 
     val trackRepository by lazy { TrackRepository(api, baseUrl) }
 
@@ -102,11 +109,15 @@ class AppContainer(private val context: Context) {
         PlaylistRepository(api, catalogRepository, baseUrl, applicationScope)
     }
 
+    /** Shared so the service writes the queue and playback resumption reads it back. */
+    val playbackStateStore by lazy { PlaybackStateStore(context) }
+
     /** Wipe every user-scoped cache on sign-out so the next login starts clean. */
     fun clearUserData() {
         catalogRepository.clear()
         likesRepository.clear()
         playlistRepository.clear()
+        accountRepository.clear()
     }
 }
 

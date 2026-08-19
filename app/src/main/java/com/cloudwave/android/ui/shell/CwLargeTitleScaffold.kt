@@ -2,6 +2,7 @@ package com.cloudwave.android.ui.shell
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cloudwave.android.ui.components.HairlineDivider
 import com.cloudwave.android.ui.modifier.chromeSurface
@@ -78,20 +80,31 @@ fun CwCompactTitleBar(
     }
 }
 
-/** The large title itself — emit as the first item of the screen's list. */
+/**
+ * The large title itself — emit as the first item of the screen's list. [trailing]
+ * sits at the end of the same row, which is where the home header's avatar goes.
+ */
 @Composable
-fun LargeTitleItem(title: String) {
-    Text(
-        title,
-        style = MaterialTheme.typography.displaySmall,
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier
+fun LargeTitleItem(title: String, trailing: (@Composable () -> Unit)? = null) {
+    Row(
+        Modifier
             .fillMaxWidth()
             .padding(
                 start = CwDimens.screenMargin,
-                end = CwDimens.screenMargin,
+                end = if (trailing == null) CwDimens.screenMargin else 6.dp,
                 top = 6.dp,
                 bottom = 10.dp,
             ),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.displaySmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        trailing?.invoke()
+    }
 }

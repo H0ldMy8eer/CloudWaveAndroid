@@ -15,8 +15,21 @@ data class Track(
     val coverUrl: String?,
     val liked: Boolean,
 ) {
-    /** Composite key the web client groups albums by; keeps same-named albums apart. */
-    val albumKey: String get() = "${album.orEmpty().trim()}|$artist"
+    val release: ReleaseType get() = ReleaseType.parse(releaseType)
 
-    val hasAlbum: Boolean get() = !album.isNullOrBlank()
+    /**
+     * The release this track groups into, or null when it stands alone.
+     *
+     * Singles are excluded even when they carry an album name: the admin site copies
+     * the title into `album` for some of them, and grouping on that would invent
+     * one-track "albums" all over the library.
+     */
+    val releaseKey: String?
+        get() = if (release == ReleaseType.Single || album.isNullOrBlank()) {
+            null
+        } else {
+            "${album.trim()}|$artist"
+        }
+
+    val hasAlbum: Boolean get() = releaseKey != null
 }

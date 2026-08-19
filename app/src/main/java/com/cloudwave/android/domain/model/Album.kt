@@ -9,28 +9,31 @@ data class Album(
     val title: String,
     val artist: String,
     val coverUrl: String?,
-    val releaseType: String,
+    val releaseType: ReleaseType,
     val tracks: List<Track>,
-)
+) {
+    /** "Альбом · 12 треков" — the eyebrow above a collection title. */
+    val subtitle: String get() = "${releaseType.label} · ${tracks.size} треков"
+}
 
 object AlbumGrouper {
 
-    /** Groups by `"${album.trim()}|$artist"`; blank albums are excluded (singles). */
+    /** Groups by [Track.releaseKey]; singles and untitled albums never group. */
     fun albums(tracks: Collection<Track>): List<Album> =
         tracks
-            .filter { it.hasAlbum }
-            .groupBy { it.albumKey }
+            .mapNotNull { track -> track.releaseKey?.let { it to track } }
+            .groupBy({ it.first }, { it.second })
             .map { (key, group) ->
                 Album(
                     key = key,
                     title = group.first().album.orEmpty().trim(),
                     artist = group.first().artist,
                     coverUrl = group.firstNotNullOfOrNull { it.coverUrl },
-                    releaseType = group.firstNotNullOfOrNull { it.releaseType } ?: "Album",
+                    releaseType = group.first().release,
                     tracks = group,
                 )
             }
             .sortedBy { it.title }
 
-    fun singles(tracks: Collection<Track>): List<Track> = tracks.filterNot { it.hasAlbum }
+    fun singles(tracks: Collection<Track>): List<Track> = tracks.filter { it.releaseKey == null }
 }

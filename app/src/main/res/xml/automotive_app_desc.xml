@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Declares CloudWave as a media app to Android Auto. Without this file (and the
+  com.google.android.gms.car.application meta-data pointing at it) the app is not
+  listed on a head unit at all, however complete the browse tree is.
+-->
+<automotiveApp>
+    <uses name="media" />
+</automotiveApp>

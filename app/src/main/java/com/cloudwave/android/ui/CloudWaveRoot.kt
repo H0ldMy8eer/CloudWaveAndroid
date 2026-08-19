@@ -13,6 +13,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,7 +37,9 @@ import com.cloudwave.android.ui.screens.login.LoginViewModel
 import com.cloudwave.android.ui.screens.nowplaying.NowPlayingScreen
 import com.cloudwave.android.ui.screens.queue.QueueSheet
 import com.cloudwave.android.ui.shell.CloudWaveShell
+import com.cloudwave.android.ui.shell.rememberTrackActions
 import com.cloudwave.android.ui.theme.Motion
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -44,7 +47,10 @@ import kotlinx.coroutines.launch
  * web client; once signed in the library takes over.
  */
 @Composable
-fun CloudWaveRoot(playerConnection: PlayerConnection) {
+fun CloudWaveRoot(
+    playerConnection: PlayerConnection,
+    openNowPlayingRequests: MutableStateFlow<Boolean>,
+) {
     val context = LocalContext.current
     val container = context.appContainer
     val snackbarHost = remember { SnackbarHostState() }
@@ -67,10 +73,24 @@ fun CloudWaveRoot(playerConnection: PlayerConnection) {
         container.sessionManager.events.collect { event ->
             playerConnection.stop()
             container.authRepository.clearSession()
+            // Without this the next account inherits this one's catalog, likes and
+            // playlists until each happens to refetch.
+            container.clearUserData()
             signedIn = false
             if (event is SessionEvent.Expired) {
                 launch { snackbarHost.showSnackbar("Сессия истекла — войдите заново") }
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        playerConnection.errors.collect { error ->
+            val result = snackbarHost.showSnackbar(
+                message = error.message,
+                actionLabel = "Повторить",
+                withDismissAction = true,
+            )
+            if (result == SnackbarResult.ActionPerformed) playerConnection.retry()
         }
     }
 
@@ -103,19 +123,39 @@ fun CloudWaveRoot(playerConnection: PlayerConnection) {
             }
 
             else -> {
+                // Nothing else fetches the account, so the greeting and avatar would
+                // stay empty for a returning user until they opened the profile.
+                LaunchedEffect(Unit) { container.accountRepository.refresh() }
+
                 var nowPlayingOpen by rememberSaveable { mutableStateOf(false) }
                 var queueOpen by rememberSaveable { mutableStateOf(false) }
+
+                // Tapping the media notification should land on the player, not just
+                // wherever the app happened to be.
+                LaunchedEffect(Unit) {
+                    openNowPlayingRequests.collect { requested ->
+                        if (requested) {
+                            nowPlayingOpen = true
+                            openNowPlayingRequests.value = false
+                        }
+                    }
+                }
                 val playback by playerConnection.state.collectAsStateWithLifecycle()
                 val queue by playerConnection.queue.collectAsStateWithLifecycle()
                 val likedIds by container.likesRepository.likedIds
                     .collectAsStateWithLifecycle()
                 val scope = rememberCoroutineScope()
 
+                // Owned here rather than inside the shell so Now Playing — which is an
+                // overlay above it — can raise the same playlist picker.
+                val trackActions = rememberTrackActions()
+
                 // padding is deliberately ignored: the shell manages its own chrome
                 // insets (status bar per screen, tab bar + mini player at the bottom).
                 CloudWaveShell(
                     container = container,
                     playerConnection = playerConnection,
+                    actions = trackActions,
                     onOpenNowPlaying = { nowPlayingOpen = true },
                     onMessage = { message ->
                         scope.launch { snackbarHost.showSnackbar(message) }
@@ -137,6 +177,10 @@ fun CloudWaveRoot(playerConnection: PlayerConnection) {
                             playback.trackId?.let(container.likesRepository::toggle)
                         },
                         onOpenQueue = { queueOpen = true },
+                        onAddToPlaylist = { track ->
+                            trackActions.pickingPlaylist = track
+                            container.playlistRepository.refresh()
+                        },
                         onDismiss = { nowPlayingOpen = false },
                     )
                 }
@@ -145,9 +189,18 @@ fun CloudWaveRoot(playerConnection: PlayerConnection) {
                     QueueSheet(
                         queue = queue,
                         isPlaying = playback.isPlaying,
+                        shuffleEnabled = playback.shuffleEnabled,
+                        repeatMode = playback.repeatMode,
                         onDismiss = { queueOpen = false },
                         onJumpTo = playerConnection::jumpTo,
                         onRemove = playerConnection::removeFromQueue,
+                        onMove = playerConnection::moveInQueue,
+                        onTogglePlayPause = playerConnection::togglePlayPause,
+                        onToggleShuffle = {
+                            playerConnection.setShuffle(!playback.shuffleEnabled)
+                        },
+                        onCycleRepeat = playerConnection::cycleRepeat,
+                        onClearQueue = playerConnection::clearQueue,
                     )
                 }
             }

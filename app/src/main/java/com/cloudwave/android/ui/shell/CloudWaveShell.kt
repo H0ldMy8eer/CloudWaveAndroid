@@ -44,8 +44,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -62,22 +66,33 @@ import com.cloudwave.android.domain.model.AlbumGrouper
 import com.cloudwave.android.domain.model.PlaylistDetail
 import com.cloudwave.android.domain.model.Track
 import com.cloudwave.android.playback.PlayerConnection
+import com.cloudwave.android.playback.StreamCache
+import com.cloudwave.android.ui.components.CwPullToRefresh
 import com.cloudwave.android.ui.components.HairlineDivider
+import com.cloudwave.android.ui.components.PlaylistArtwork
 import com.cloudwave.android.ui.modifier.ChromeFadeStrip
 import com.cloudwave.android.ui.screens.detail.CollectionScreen
 import com.cloudwave.android.ui.screens.favorites.FavoritesScreen
 import com.cloudwave.android.ui.screens.favorites.FavoritesViewModel
 import com.cloudwave.android.ui.screens.home.HomeScreen
+import com.cloudwave.android.ui.screens.history.HistoryViewModel
 import com.cloudwave.android.ui.screens.home.HomeViewModel
 import com.cloudwave.android.ui.screens.library.LibraryScreen
 import com.cloudwave.android.ui.screens.library.LibraryViewModel
 import com.cloudwave.android.ui.screens.playlists.CreatePlaylistDialog
 import com.cloudwave.android.ui.screens.playlists.PlaylistsScreen
+import com.cloudwave.android.ui.screens.profile.ChangePasswordDialog
+import com.cloudwave.android.ui.screens.profile.EditProfileDialog
+import com.cloudwave.android.ui.screens.profile.ProfileScreen
+import com.cloudwave.android.ui.screens.profile.ProfileViewModel
+import com.cloudwave.android.ui.screens.profile.SignOutDialog
 import com.cloudwave.android.ui.screens.search.SearchScreen
 import com.cloudwave.android.ui.screens.search.SearchViewModel
 import com.cloudwave.android.ui.theme.CwDimens
 import com.cloudwave.android.ui.theme.Motion
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Bottom padding screens must give their scrollables so content clears the tab
@@ -90,13 +105,13 @@ val LocalContentInsets = compositionLocalOf { PaddingValues(0.dp) }
 fun CloudWaveShell(
     container: AppContainer,
     playerConnection: PlayerConnection,
+    actions: TrackActionsState,
     onOpenNowPlaying: () -> Unit,
     onMessage: (String) -> Unit,
 ) {
     val navController = rememberNavController()
     val playback by playerConnection.state.collectAsState()
     val hasPlayer = playback.hasQueue
-    val actions = rememberTrackActions()
 
     LaunchedEffect(Unit) {
         container.catalogRepository.ensureSynced()
@@ -114,12 +129,12 @@ fun CloudWaveShell(
     val contentInsets = remember(chromeHeight) { PaddingValues(bottom = chromeHeight) }
 
     fun openAlbumFor(track: Track) {
-        if (track.hasAlbum) navController.navigate(AlbumRoute(track.albumKey))
+        track.releaseKey?.let { navController.navigate(AlbumRoute(it)) }
     }
 
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalContentInsets provides contentInsets) {
-            ShellNavHost(navController, container, playerConnection, actions)
+            ShellNavHost(navController, container, playerConnection, actions, onMessage)
         }
 
         Column(Modifier.align(Alignment.BottomCenter)) {
@@ -174,6 +189,7 @@ private fun ShellNavHost(
     container: AppContainer,
     playerConnection: PlayerConnection,
     actions: TrackActionsState,
+    onMessage: (String) -> Unit,
 ) {
     NavHost(
         navController = navController,
@@ -188,7 +204,7 @@ private fun ShellNavHost(
             LibraryTab(container, playerConnection, actions, navController)
         }
         composable<SearchRoute> {
-            SearchTab(container, playerConnection, actions)
+            SearchTab(container, playerConnection, actions, navController)
         }
         composable<FavoritesRoute> {
             FavoritesTab(container, playerConnection, actions)
@@ -238,7 +254,112 @@ private fun ShellNavHost(
                 navController,
             )
         }
+
+        composable<ProfileRoute>(
+            enterTransition = { slideInHorizontally(Motion.sheet()) { it } + fadeIn(tween(120)) },
+            popExitTransition = {
+                slideOutHorizontally(Motion.sheet()) { it } + fadeOut(tween(120))
+            },
+        ) {
+            ProfileTab(container, playerConnection, onMessage)
+        }
+
+        composable<GenreRoute>(
+            enterTransition = { slideInHorizontally(Motion.sheet()) { it } + fadeIn(tween(120)) },
+            popExitTransition = {
+                slideOutHorizontally(Motion.sheet()) { it } + fadeOut(tween(120))
+            },
+        ) { entry ->
+            GenreDetail(
+                entry.toRoute<GenreRoute>().genre,
+                container,
+                playerConnection,
+                actions,
+                navController,
+            )
+        }
+
+        composable<HistoryRoute>(
+            enterTransition = { slideInHorizontally(Motion.sheet()) { it } + fadeIn(tween(120)) },
+            popExitTransition = {
+                slideOutHorizontally(Motion.sheet()) { it } + fadeOut(tween(120))
+            },
+        ) {
+            HistoryDetail(container, playerConnection, actions, navController)
+        }
     }
+}
+
+@Composable
+private fun GenreDetail(
+    genre: String,
+    container: AppContainer,
+    playerConnection: PlayerConnection,
+    actions: TrackActionsState,
+    navController: NavHostController,
+) {
+    val vm: LibraryViewModel = viewModel(
+        key = "genre-$genre",
+        factory = viewModelFactory {
+            initializer {
+                LibraryViewModel(container.trackRepository, playerConnection, genre = genre)
+            }
+        },
+    )
+    val state by vm.state.collectAsState()
+    val playback by playerConnection.state.collectAsState()
+    val likedIds by container.likesRepository.likedIds.collectAsState()
+
+    LibraryScreen(
+        state = state,
+        currentTrackId = playback.trackId,
+        isPlaying = playback.isPlaying,
+        likedIds = likedIds,
+        onTrackClick = { vm.onTrackClick(it, playback.trackId) },
+        onToggleLike = { container.likesRepository.toggle(it.id) },
+        onTrackMore = { actions.show(it, state.tracks) },
+        onLoadMore = vm::loadMore,
+        onRetry = vm::refresh,
+        contentPadding = tabContentPadding(),
+        header = { DetailListHeader(genre, onBack = { navController.popBackStack() }) },
+    )
+}
+
+@Composable
+private fun HistoryDetail(
+    container: AppContainer,
+    playerConnection: PlayerConnection,
+    actions: TrackActionsState,
+    navController: NavHostController,
+) {
+    val vm: HistoryViewModel = viewModel(
+        key = "history",
+        factory = viewModelFactory {
+            initializer {
+                HistoryViewModel(container.trackRepository, container.catalogRepository)
+            }
+        },
+    )
+    val state by vm.state.collectAsState()
+    val playback by playerConnection.state.collectAsState()
+    val likedIds by container.likesRepository.likedIds.collectAsState()
+
+    LibraryScreen(
+        state = state,
+        currentTrackId = playback.trackId,
+        isPlaying = playback.isPlaying,
+        likedIds = likedIds,
+        onTrackClick = {
+            playOrToggle(playerConnection, playback.trackId, it, state.tracks)
+        },
+        onToggleLike = { container.likesRepository.toggle(it.id) },
+        onTrackMore = { actions.show(it, state.tracks) },
+        onLoadMore = {},
+        onRetry = vm::refresh,
+        emptyMessage = "Здесь появится то, что вы слушали",
+        contentPadding = tabContentPadding(),
+        header = { DetailListHeader("История", onBack = { navController.popBackStack() }) },
+    )
 }
 
 @Composable
@@ -280,7 +401,16 @@ private fun HomeTab(
     val state by vm.state.collectAsState()
     val playback by playerConnection.state.collectAsState()
     val likedIds by container.likesRepository.likedIds.collectAsState()
+    val profile by container.accountRepository.profile.collectAsState()
+    val genres by container.catalogRepository.genres.collectAsState()
 
+    CwPullToRefresh(
+        onRefresh = {
+            container.catalogRepository.refresh()
+            vm.refreshHistory()
+            container.likesRepository.ensureLoaded()
+        },
+    ) {
     HomeScreen(
         recent = state.recent,
         albums = state.albums,
@@ -293,10 +423,134 @@ private fun HomeTab(
             playOrToggle(playerConnection, playback.trackId, track, context)
         },
         onToggleLike = { container.likesRepository.toggle(it.id) },
-        onTrackMore = actions::show,
+        onTrackMore = { actions.show(it, state.singles) },
         onOpenAlbum = { navController.navigate(AlbumRoute(it.key)) },
+        genres = genres,
+        onOpenGenre = { navController.navigate(GenreRoute(it)) },
+        username = profile?.username,
+        avatarUrl = profile?.avatarUrl,
+        onOpenProfile = { navController.navigate(ProfileRoute) },
         contentPadding = tabContentPadding(),
     )
+    }
+}
+
+@Composable
+private fun ProfileTab(
+    container: AppContainer,
+    playerConnection: PlayerConnection,
+    onMessage: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val vm: ProfileViewModel = viewModel(
+        key = "profile",
+        factory = viewModelFactory {
+            initializer {
+                ProfileViewModel(
+                    accountRepository = container.accountRepository,
+                    authRepository = container.authRepository,
+                    settingsStore = container.settingsStore,
+                    readCacheBytes = {
+                        withContext(Dispatchers.IO) {
+                            StreamCache.sizeBytes(context) +
+                                (container.imageLoader.diskCache?.size ?: 0L)
+                        }
+                    },
+                    clearCaches = {
+                        withContext(Dispatchers.IO) {
+                            StreamCache.clear(context)
+                            container.imageLoader.diskCache?.clear()
+                        }
+                    },
+                )
+            }
+        },
+    )
+    val state by vm.state.collectAsState()
+    val message by vm.messages.collectAsState()
+    val playback by playerConnection.state.collectAsState()
+
+    var editing by remember { mutableStateOf(false) }
+    var changingPassword by remember { mutableStateOf(false) }
+    var signingOut by remember { mutableStateOf(false) }
+
+    LaunchedEffect(message) {
+        message?.let {
+            onMessage(it)
+            vm.consumeMessage()
+        }
+    }
+
+    val pickAvatar = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        val resolver = context.contentResolver
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+        if (bytes == null) {
+            onMessage("Не удалось прочитать изображение")
+        } else {
+            vm.uploadAvatar(bytes, resolver.getType(uri) ?: "image/jpeg")
+        }
+    }
+
+    ProfileScreen(
+        state = state,
+        onEditProfile = { editing = true },
+        onChangePassword = { changingPassword = true },
+        onPickAvatar = {
+            pickAvatar.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            )
+        },
+        onSignOut = { signingOut = true },
+        onSetAppearance = vm::setAppearance,
+        onSetAccent = vm::setAccent,
+        onClearCache = {
+            // Evicting spans the player is mid-read of makes it stall on a resource
+            // that vanished, so this waits for a quiet moment.
+            if (playback.isPlaying) {
+                onMessage("Остановите воспроизведение, чтобы очистить кэш")
+            } else {
+                vm.clearCache()
+            }
+        },
+        contentPadding = tabContentPadding(),
+    )
+
+    val profile = state.profile
+    if (editing && profile != null) {
+        EditProfileDialog(
+            initialUsername = profile.username,
+            initialEmail = profile.email,
+            busy = state.busy,
+            onDismiss = { editing = false },
+            onSave = { username, email ->
+                vm.updateProfile(username, email) { editing = false }
+            },
+        )
+    }
+
+    if (changingPassword) {
+        ChangePasswordDialog(
+            busy = state.busy,
+            onDismiss = { changingPassword = false },
+            onSave = { current, new ->
+                vm.changePassword(current, new) { changingPassword = false }
+            },
+        )
+    }
+
+    if (signingOut) {
+        SignOutDialog(
+            onDismiss = { signingOut = false },
+            onConfirm = {
+                signingOut = false
+                playerConnection.stop()
+                vm.signOut()
+            },
+        )
+    }
 }
 
 @Composable
@@ -319,6 +573,7 @@ private fun LibraryTab(
     val padding = tabContentPadding()
 
     Box(Modifier.fillMaxSize()) {
+        CwPullToRefresh(onRefresh = vm::refresh) {
         LibraryScreen(
             state = state,
             currentTrackId = playback.trackId,
@@ -326,7 +581,7 @@ private fun LibraryTab(
             likedIds = likedIds,
             onTrackClick = { vm.onTrackClick(it, playback.trackId) },
             onToggleLike = { container.likesRepository.toggle(it.id) },
-            onTrackMore = actions::show,
+            onTrackMore = { actions.show(it, state.tracks) },
             onLoadMore = vm::loadMore,
             listState = listState,
             contentPadding = PaddingValues(
@@ -337,9 +592,11 @@ private fun LibraryTab(
                 Column {
                     LargeTitleItem("Медиатека")
                     LibraryNavRow("Плейлисты") { navController.navigate(PlaylistsRoute) }
+                    LibraryNavRow("История") { navController.navigate(HistoryRoute) }
                 }
             },
         )
+        }
         CwCompactTitleBar(
             title = "Медиатека",
             listState = listState,
@@ -353,16 +610,19 @@ private fun SearchTab(
     container: AppContainer,
     playerConnection: PlayerConnection,
     actions: TrackActionsState,
+    navController: NavHostController,
 ) {
     val vm: SearchViewModel = viewModel(
         key = "search",
         factory = viewModelFactory {
-            initializer { SearchViewModel(container.trackRepository) }
+            initializer { SearchViewModel(container.trackRepository, container.settingsStore) }
         },
     )
     val query by vm.query.collectAsState()
     val results by vm.results.collectAsState()
     val searching by vm.searching.collectAsState()
+    val recentSearches by vm.recentSearches.collectAsState()
+    val genres by container.catalogRepository.genres.collectAsState()
     val playback by playerConnection.state.collectAsState()
     val likedIds by container.likesRepository.likedIds.collectAsState()
 
@@ -373,10 +633,19 @@ private fun SearchTab(
         likedIds = likedIds,
         currentTrackId = playback.trackId,
         isPlaying = playback.isPlaying,
+        recentSearches = recentSearches,
+        genres = genres,
         onQueryChange = vm::onQueryChange,
-        onTrackClick = { playOrToggle(playerConnection, playback.trackId, it, results) },
+        onSubmit = { vm.commitQuery() },
+        onClearRecents = vm::clearRecentSearches,
+        onOpenGenre = { navController.navigate(GenreRoute(it)) },
+        onOpenAlbum = { navController.navigate(AlbumRoute(it.key)) },
+        onTrackClick = {
+            vm.commitQuery()
+            playOrToggle(playerConnection, playback.trackId, it, results)
+        },
         onToggleLike = { container.likesRepository.toggle(it.id) },
-        onTrackMore = actions::show,
+        onTrackMore = { actions.show(it, results) },
         contentPadding = tabContentPadding(),
     )
 }
@@ -400,6 +669,7 @@ private fun FavoritesTab(
     val playback by playerConnection.state.collectAsState()
     val likedIds by container.likesRepository.likedIds.collectAsState()
 
+    CwPullToRefresh(onRefresh = vm::refresh) {
     FavoritesScreen(
         tracks = tracks,
         ready = ready,
@@ -408,9 +678,10 @@ private fun FavoritesTab(
         isPlaying = playback.isPlaying,
         onTrackClick = { playOrToggle(playerConnection, playback.trackId, it, tracks) },
         onToggleLike = { container.likesRepository.toggle(it.id) },
-        onTrackMore = actions::show,
+        onTrackMore = { actions.show(it, tracks) },
         contentPadding = tabContentPadding(),
     )
+    }
 }
 
 @Composable
@@ -436,7 +707,7 @@ private fun AlbumDetail(
     CollectionScreen(
         title = album.title,
         subtitle = album.artist,
-        eyebrow = "${album.releaseType} · ${album.tracks.size} треков",
+        eyebrow = album.subtitle,
         coverUrl = album.coverUrl,
         coverSeed = album.key,
         tracks = album.tracks,
@@ -451,8 +722,9 @@ private fun AlbumDetail(
         },
         onTrackClick = { playOrToggle(playerConnection, playback.trackId, it, album.tracks) },
         onToggleLike = { container.likesRepository.toggle(it.id) },
-        onTrackMore = actions::show,
+        onTrackMore = { actions.show(it, album.tracks) },
         contentPadding = tabContentPadding(),
+        showTrackNumbers = true,
     )
 }
 
@@ -495,7 +767,7 @@ private fun ArtistDetail(
         },
         onTrackClick = { playOrToggle(playerConnection, playback.trackId, it, tracks) },
         onToggleLike = { container.likesRepository.toggle(it.id) },
-        onTrackMore = actions::show,
+        onTrackMore = { actions.show(it, tracks) },
         contentPadding = tabContentPadding(),
     )
 }
@@ -511,21 +783,25 @@ private fun PlaylistsTab(
 
     LaunchedEffect(Unit) { container.playlistRepository.refresh() }
 
+    CwPullToRefresh(onRefresh = container.playlistRepository::refresh) {
     PlaylistsScreen(
         playlists = playlists,
         onOpen = { navController.navigate(PlaylistRoute(it.id)) },
         onCreate = { creating = true },
         contentPadding = tabContentPadding(),
     )
+    }
 
     val scope = rememberCoroutineScope()
     if (creating) {
         CreatePlaylistDialog(
             onDismiss = { creating = false },
-            onCreate = { name ->
+            onCreate = { name, icon, description ->
                 creating = false
                 // create() refreshes the list itself on success.
-                scope.launch { container.playlistRepository.create(name) }
+                scope.launch {
+                    container.playlistRepository.create(name, icon, description)
+                }
             },
         )
     }
@@ -542,10 +818,12 @@ private fun PlaylistDetailScreen(
     val playback by playerConnection.state.collectAsState()
     val likedIds by container.likesRepository.likedIds.collectAsState()
     val catalog by container.catalogRepository.tracks.collectAsState()
+    val revision by container.playlistRepository.revision.collectAsState()
 
     // Re-resolves when the catalog fills in, so covers appear even though the
-    // playlist endpoint always returns coverUrl: null.
-    val detail by produceState<PlaylistDetail?>(null, playlistId, catalog.size) {
+    // playlist endpoint always returns coverUrl: null; and when the track sheet
+    // adds or removes something, which happens from outside this screen.
+    val detail by produceState<PlaylistDetail?>(null, playlistId, catalog.size, revision) {
         value = (container.playlistRepository.detail(playlistId) as? ApiResult.Success)?.data
     }
 
@@ -557,10 +835,18 @@ private fun PlaylistDetailScreen(
 
     CollectionScreen(
         title = loaded.playlist.name,
-        subtitle = "Плейлист",
-        eyebrow = "${loaded.tracks.size} треков",
+        subtitle = loaded.playlist.description.ifBlank { "Плейлист" },
+        eyebrow = " треков",
         coverUrl = loaded.tracks.firstNotNullOfOrNull { it.coverUrl },
         coverSeed = loaded.playlist.id,
+        artwork = { modifier ->
+            PlaylistArtwork(
+                playlist = loaded.playlist,
+                coverUrls = loaded.tracks.map { it.coverUrl },
+                size = 220.dp,
+                modifier = modifier,
+            )
+        },
         tracks = loaded.tracks,
         likedIds = likedIds,
         currentTrackId = playback.trackId,
@@ -575,7 +861,7 @@ private fun PlaylistDetailScreen(
         },
         onTrackClick = { playOrToggle(playerConnection, playback.trackId, it, loaded.tracks) },
         onToggleLike = { container.likesRepository.toggle(it.id) },
-        onTrackMore = actions::show,
+        onTrackMore = { actions.show(it, loaded.tracks, playlistId = playlistId) },
         contentPadding = tabContentPadding(),
     )
 }

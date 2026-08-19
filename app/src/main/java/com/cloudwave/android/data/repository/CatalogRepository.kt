@@ -7,7 +7,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The load-bearing cache: the backend has no `GET /api/tracks/{id}`, and both
@@ -24,6 +30,18 @@ class CatalogRepository(
 
     private val _synced = MutableStateFlow(false)
     val synced: StateFlow<Boolean> = _synced.asStateFlow()
+
+    /**
+     * Genres are not an endpoint — they are whatever the catalog happens to contain,
+     * in first-seen order so the chip row stays stable between launches.
+     */
+    val genres: StateFlow<List<String>> = _tracks
+        .map { tracks ->
+            val seen = mutableSetOf<String>()
+            tracks.values.mapNotNull { it.genre?.trim()?.takeIf(String::isNotEmpty) }
+                .filter { seen.add(it.lowercase()) }
+        }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private var syncJob: Job? = null
 
@@ -48,6 +66,49 @@ class CatalogRepository(
     }
 
     fun byId(id: String): Track? = _tracks.value[id]
+
+    /**
+     * Re-pages the whole catalog. Existing tracks are kept until the new ones land so
+     * pull-to-refresh doesn't blank the screen it was pulled on.
+     */
+    fun refresh() {
+        syncJob?.cancel()
+        syncJob = null
+        _synced.value = false
+        ensureSynced()
+    }
+
+    /**
+     * Resolves an id even when the catalog hasn't been paged in yet.
+     *
+     * Android Auto and media resumption both hand the service bare media ids on a cold
+     * start, before any screen has triggered a sync — so this kicks one off and waits
+     * rather than returning null. The timeout bounds a car sitting on a dead network.
+     */
+    suspend fun awaitTrack(id: String, timeoutMs: Long = 10_000): Track? {
+        _tracks.value[id]?.let { return it }
+        ensureSynced()
+        return withTimeoutOrNull(timeoutMs) {
+            combine(_tracks, _synced) { tracks, synced -> tracks[id] to synced }
+                .first { (track, synced) -> track != null || synced }
+                .first
+        }
+    }
+
+    /** Bulk counterpart of [awaitTrack]; unresolvable ids are dropped, order is kept. */
+    suspend fun awaitTracks(ids: List<String>, timeoutMs: Long = 15_000): List<Track> {
+        if (ids.isEmpty()) return emptyList()
+        awaitSynced(timeoutMs)
+        val snapshot = _tracks.value
+        return ids.mapNotNull { snapshot[it] }
+    }
+
+    /** Triggers a sync if needed and waits for it, for callers that scan the catalog. */
+    suspend fun awaitSynced(timeoutMs: Long = 15_000) {
+        if (_synced.value) return
+        ensureSynced()
+        withTimeoutOrNull(timeoutMs) { _synced.first { it } }
+    }
 
     /** Cancel + wipe on sign-out, or a stale sync repopulates the next user's view. */
     fun clear() {
